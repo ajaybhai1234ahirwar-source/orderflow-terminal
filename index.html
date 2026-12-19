@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Next-Level Orderflow Terminal</title>
+  <script src="https://unpkg.com/lightweight-charts@4.1.3/dist/lightweight-charts.standalone.production.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <style>
+    :root {
+      --bg: #080b10;
+      --panel: #0f141d;
+      --panel-alt: #131924;
+      --border: #1e2636;
+      --text: #e2e8f0;
+      --muted: #7c8b9e;
+      --buy: #00d285;
+      --sell: #ff4757;
+      --accent: #f5a623;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: 'Segoe UI', system-ui, monospace; }
+    body { background: var(--bg); color: var(--text); height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+
+    /* Header & Switchers */
+    header {
+      display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
+      padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 10px;
+    }
+    .left-controls { display: flex; align-items: center; gap: 12px; }
+    .btn-group { display: flex; background: #0a0e15; border: 1px solid var(--border); border-radius: 6px; padding: 2px; gap: 2px; }
+    .sw-btn {
+      background: transparent; color: var(--muted); border: none; padding: 4px 10px;
+      border-radius: 4px; font-size: 11px; font-weight: 700; cursor: pointer; transition: 0.15s;
+    }
+    .sw-btn:hover { color: var(--text); }
+    .sw-btn.active { background: #1e293b; color: #fff; box-shadow: inset 0 0 0 1px var(--accent); }
+    .sw-btn.tf.active { background: var(--accent); color: #000; }
+
+    .badge { font-size: 10px; padding: 3px 8px; border-radius: 4px; background: #18202c; color: var(--muted); font-weight: 700; }
+    .badge.live { color: var(--buy); border: 1px solid rgba(0,210,133,0.4); }
+    .badge.warn { color: var(--accent); border: 1px solid rgba(245,166,35,0.4); }
+
+    .stats { display: flex; gap: 16px; font-size: 12px; align-items: center; font-variant-numeric: tabular-nums; }
+    .stat span { color: var(--muted); font-size: 10px; margin-right: 4px; text-transform: uppercase; }
+    .top-btn {
+      background: #1a2232; color: var(--text); border: 1px solid var(--border);
+      padding: 4px 10px; border-radius: 4px; cursor: pointer; font-size: 11px; font-weight: 600;
+    }
+    .top-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+    /* Action Verdict Strip */
+    .verdict-strip {
+      display: grid; grid-template-columns: 280px 1fr 220px; align-items: center; gap: 16px;
+      padding: 9px 14px; background: var(--panel-alt); border-bottom: 1px solid var(--border);
+    }
+    .verdict-card {
+      display: flex; flex-direction: column; gap: 2px; padding: 6px 12px;
+      border-radius: 6px; background: #18202c; border-left: 3px solid var(--muted);
+    }
+    .verdict-card.buy { background: rgba(0,210,133,0.12); border-left-color: var(--buy); }
+    .verdict-card.sell { background: rgba(255,71,87,0.12); border-left-color: var(--sell); }
+    .verdict-card.trap { background: rgba(245,166,35,0.12); border-left-color: var(--accent); }
+    .verdict-title { font-size: 13px; font-weight: 800; letter-spacing: 0.4px; }
+    .verdict-sub { font-size: 10px; color: var(--muted); }
+
+    .bar-wrap { display: flex; flex-direction: column; gap: 5px; }
+    .bar-labels { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .bar-bg { height: 10px; border-radius: 5px; background: var(--sell); overflow: hidden; display: flex; }
+    .bar-buy { height: 100%; background: var(--buy); transition: width 0.2s ease; width: 50%; }
+
+    .cvd-wrap { display: flex; justify-content: flex-end; gap: 18px; font-variant-numeric: tabular-nums; }
+    .metric-box { text-align: right; }
+    .metric-box span { display: block; font-size: 10px; color: var(--muted); text-transform: uppercase; }
+    .metric-box strong { font-size: 13px; }
+
+    /* Main Grid */
+    .layout {
+      flex: 1; display: grid; grid-template-columns: 1fr 315px; grid-template-rows: 1fr 195px;
+      gap: 1px; background: var(--border); overflow: hidden;
+    }
+    .card { background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
+    .card-header {
+      padding: 6px 12px; font-size: 11px; font-weight: 700; color: var(--muted);
+      border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center;
+      text-transform: uppercase; letter-spacing: 0.4px;
+    }
+
+    #chart-box { grid-column: 1 / 2; grid-row: 1 / 2; position: relative; }
+    #chart { flex: 1; width: 100%; height: 100%; }
+
+    /* Tape */
+    #tape-box { grid-column: 2 / 3; grid-row: 1 / 3; }
+    .filter-btns { display: flex; gap: 4px; }
+    .filter-btn {
+      background: #1a2232; color: var(--muted); border: 1px solid var(--border);
+      padding: 2px 7px; border-radius: 3px; cursor: pointer; font-size: 10px; font-weight: 700;
+    }
+    .filter-btn.active { background: var(--accent); color: #000; border-color: var(--accent); }
+
+    .tape-list { flex: 1; overflow-y: auto; padding: 2px 0; font-size: 12px; }
+    .tape-row {
+      display: grid; grid-template-columns: 22px 1fr 1fr 68px; padding: 3px 10px;
+      align-items: center; font-variant-numeric: tabular-nums; border-left: 2px solid transparent;
+    }
+    .tape-row.buy { color: var(--buy); }
+    .tape-row.sell { color: var(--sell); }
+    .tape-row.whale-buy { background: rgba(0, 210, 133, 0.14); border-left-color: var(--buy); font-weight: 700; }
+    .tape-row.whale-sell { background: rgba(255, 71, 87, 0.14); border-left-color: var(--sell); font-weight: 700; }
+    .side-tag { font-size: 10px; font-weight: 800; opacity: 0.9; }
+    .tape-time { color: var(--muted); text-align: right; font-size: 10px; }
+    .tape-empty { padding: 18px 12px; color: var(--muted); font-size: 12px; text-align: center; }
+
+    /* Recorded Table */
+    #history-box { grid-column: 1 / 2; grid-row: 2 / 3; }
+    .table-wrap { flex: 1; overflow-y: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+    th, td { padding: 5px 12px; text-align: left; border-bottom: 1px solid #161d2b; }
+    th { color: var(--muted); position: sticky; top: 0; background: var(--panel); font-weight: 600; font-size: 11px; }
+    .pos { color: var(--buy); }
+    .neg { color: var(--sell); }
+    .acc { color: var(--accent); }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="left-controls">
+    <!-- Symbol Switcher -->
+    <div class="btn-group" id="symbol-group">
+      <button class="sw-btn active" onclick="switchSymbol('BTCUSDT', this)">BTC</button>
+      <button class="sw-btn" onclick="switchSymbol('ETHUSDT', this)">ETH</button>
+      <button class="sw-btn" onclick="switchSymbol('SOLUSDT', this)">SOL</button>
+      <button class="sw-btn" onclick="switchSymbol('XAUTUSDT', this)">GOLD</button>
+    </div>
+
+    <!-- Timeframe Switcher -->
+    <div class="btn-group" id="tf-group">
+      <button class="sw-btn tf active" onclick="switchTimeframe('1m', this)">1m</button>
+      <button class="sw-btn tf" onclick="switchTimeframe('5m', this)">5m</button>
+      <button class="sw-btn tf" onclick="switchTimeframe('15m', this)">15m</button>
+      <button class="sw-btn tf" onclick="switchTimeframe('1h', this)">1h</button>
+    </div>
+
+    <span id="status" class="badge">Connecting...</span>
+  </div>
+
+  <div class="stats">
+    <div class="stat"><span>Price</span><strong id="live-price">--</strong></div>
+    <div class="stat"><span>Buy</span><strong id="cur-buy" class="pos">0</strong></div>
+    <div class="stat"><span>Sell</span><strong id="cur-sell" class="neg">0</strong></div>
+    <div class="stat"><span>Delta</span><strong id="cur-delta">0</strong></div>
+    <button class="top-btn" onclick="loadHistory()">Refresh DB</button>
+  </div>
+</header>
+
+<!-- Simple Visual Verdict Strip -->
+<div class="verdict-strip">
+  <div id="verdict-card" class="verdict-card">
+    <div id="verdict-title" class="verdict-title">WAIT / SCANNING...</div>
+    <div id="verdict-sub" class="verdict-sub">Live orderflow data load ho raha hai</div>
+  </div>
+
+  <div class="bar-wrap">
+    <div class="bar-labels">
+      <span id="buy-pct" class="pos">BUY 50%</span>
+      <span id="candle-label" style="color:var(--muted)">1m Candle Pressure</span>
+      <span id="sell-pct" class="neg">SELL 50%</span>
+    </div>
+    <div class="bar-bg">
+      <div id="bar-buy" class="bar-buy"></div>
+    </div>
+  </div>
+
+  <div class="cvd-wrap">
+    <div class="metric-box">
+      <span>Live POC Level</span>
+      <strong id="poc-live" class="acc">--</strong>
+    </div>
+    <div class="metric-box">
+      <span>Session CVD</span>
+      <strong id="session-cvd">0.00</strong>
+    </div>
+  </div>
+</div>
+
+<div class="layout">
+  <div id="chart-box" class="card">
+    <div class="card-header">
+      <span id="chart-title">BTCUSDT — 1m</span>
+      <span style="color:var(--accent)">--- Yellow Line = Live POC</span>
+    </div>
+    <div id="chart"></div>
+  </div>
+
+  <div id="tape-box" class="card">
+    <div class="card-header">
+      <span>Live Tape</span>
+      <div class="filter-btns">
+        <button class="filter-btn active" onclick="setFilter(0, this)">All</button>
+        <button class="filter-btn" id="f-mid" onclick="setFilter(0.1, this)">&ge;0.1</button>
+        <button class="filter-btn" id="f-big" onclick="setFilter(0.5, this)">&ge;0.5</button>
+      </div>
+    </div>
+    <div class="tape-row" style="color:var(--muted); border-bottom:1px solid var(--border); padding:4px 10px; font-size:10px; font-weight:700;">
+      <span>S/B</span><span>PRICE</span><span>SIZE</span><span style="text-align:right">TIME</span>
+    </div>
+    <div id="tape-list" class="tape-list">
+      <div class="tape-empty">Waiting for live trades...</div>
+    </div>
+  </div>
+
+  <div id="history-box" class="card">
+    <div class="card-header">
+      <span id="history-title">Supabase Candles — BTCUSDT (1m)</span>
+      <span id="db-count">Loading...</span>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Time</th>
+            <th>Open → Close</th>
+            <th>Total Vol</th>
+            <th>Buy / Sell</th>
+            <th>Net Delta</th>
+            <th>POC</th>
+            <th>Verdict</th>
+          </tr>
+        </thead>
+        <tbody id="history-body"></tbody>
+      </table>
+    </div>
+  </div>
+</div>
+
+<script>
+  // --- Supabase Connection ---
+  const SUPABASE_URL = "https://dsptsiaazhbdgtmsvxxa.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_tAYvVJGKtwyVHZdXsQPJyA_zdw-yOx2";
+  const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+
+  // --- Config per Symbol ---
+  const SYMBOL_CFG = {
+    BTCUSDT:  { dec: 1, bucket: 1,    whale: 0.1,  mid: 0.1,  big: 0.5,  quiet: 0.8 },
+    ETHUSDT:  { dec: 2, bucket: 0.5,  whale: 1.5,  mid: 1.0,  big: 5.0,  quiet: 8.0 },
+    SOLUSDT:  { dec: 2, bucket: 0.05, whale: 15,   mid: 10,   big: 50,   quiet: 50  },
+    XAUTUSDT: { dec: 1, bucket: 0.5,  whale: 0.2,  mid: 0.2,  big: 1.0,  quiet: 0.5 }
+  };
+
+  const TF_SECONDS = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600 };
+
+  let currentSymbol = 'BTCUSDT';
+  let currentTF = '1m';
+  let minTapeSize = 0;
+  let sessionCVD = 0;
+  let activeCandle = null;
+  let priceLevels = {};
+  let tapeBuffer = [];
+  let ws = null;
+  let wsIndex = 0;
+  let pocLine = null;
+  const TAPE_MAX = 150;
+
+  function getVerdict(open, close, delta, totalVol, quietLimit) {
+    if (totalVol < quietLimit) return { label: 'Quiet', cls: '' };
+    const ratio = delta / totalVol;
+    const up = close >= open;
+    if (up && ratio >= 0.2) return { label: 'Strong Buy', cls: 'pos' };
+    if (!up && ratio <= -0.2) return { label: 'Strong Sell', cls: 'neg' };
+    if (!up && ratio >= 0.14) return { label: 'Buy Absorb', cls: 'acc' };
+    if (up && ratio <= -0.14) return { label: 'Sell Absorb', cls: 'acc' };
+    return { label: 'Balanced', cls: '' };
+  }
+
+  // --- Load Recorded Candles from Supabase ---
+  async function loadHistory() {
+    const cfg = SYMBOL_CFG[currentSymbol];
+    document.getElementById('history-title').textContent = `Supabase Candles — ${currentSymbol} (${currentTF})`;
+    try {
+      const { data, error } = await supabaseClient
+        .from('candles')
+        .select('*')
+        .eq('symbol', currentSymbol)
+        .eq('tf', currentTF)
+        .order('time', { ascending: false })
+        .limit(100);
+
+      if (error) {
+        document.getElementById('db-count').textContent = 'DB Error';
+        console.error('Supabase fetch error:', error);
+        return;
+      }
+
+      const rows = data || [];
+      document.getElementById('db-count').textContent = `${rows.length} saved in Supabase`;
+      document.getElementById('history-body').innerHTML = rows.map(r => {
+        const msTime = r.time > 1e12 ? r.time : r.time * 1000;
+        const d = new Date(msTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
+        const delta = Number(r.delta || 0);
+        const totalVol = Number(r.total_vol || 0);
+        const buyVol = Number(r.buy_vol || 0);
+        const sellVol = Number(r.sell_vol || 0);
+        const open = Number(r.open || 0);
+        const close = Number(r.close || 0);
+        const poc = Number(r.poc || 0);
+        const deltaClass = delta >= 0 ? 'pos' : 'neg';
+        const sign = delta >= 0 ? '+' : '';
+        const v = getVerdict(open, close, delta, totalVol, cfg.quiet);
+        return `<tr>
+          <td>${d}</td>
+          <td>${open.toFixed(cfg.dec)} → ${close.toFixed(cfg.dec)}</td>
+          <td>${totalVol.toFixed(2)}</td>
+          <td><span class="pos">${buyVol.toFixed(2)}</span> / <span class="neg">${sellVol.toFixed(2)}</span></td>
+          <td class="${deltaClass}"><strong>${sign}${delta.toFixed(2)}</strong></td>
+          <td class="acc">${poc.toFixed(cfg.dec)}</td>
+          <td class="${v.cls}" style="font-weight:700">${v.label}</td>
+        </tr>`;
+      }).join('');
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  // --- Chart Setup ---
+  const chartEl = document.getElementById('chart');
+  const chart = LightweightCharts.createChart(chartEl, {
+    layout: { background: { color: '#0f141d' }, textColor: '#7c8b9e' },
+    grid: { vertLines: { color: '#161d2b' }, horzLines: { color: '#161d2b' } },
+    timeScale: { timeVisible: true, secondsVisible: false, borderColor: '#1e2636' },
+    rightPriceScale: { borderColor: '#1e2636' },
+  });
+  const candleSeries = chart.addCandlestickSeries({
+    upColor: '#00d285', downColor: '#ff4757',
+    borderUpColor: '#00d285', borderDownColor: '#ff4757',
+    wickUpColor: '#00d285', wickDownColor: '#ff4757',
+  });
+
+  function resizeChart() {
+    if (chartEl.clientWidth > 0 && chartEl.clientHeight > 0) {
+      chart.applyOptions({ width: chartEl.clientWidth, height: chartEl.clientHeight });
+    }
+  }
+  window.addEventListener('resize', resizeChart);
+
+  function updatePOCLine(price) {
+    if (!price || price <= 0) return;
+    if (pocLine) {
+      pocLine.applyOptions({ price: price, title: `POC ${price.toFixed(SYMBOL_CFG[currentSymbol].dec)}` });
+    } else {
+      pocLine = candleSeries.createPriceLine({
+        price: price,
+        color: '#f5a623',
+        lineWidth: 1,
+        lineStyle: LightweightCharts.LineStyle.Dashed,
+        axisLabelVisible: true,
+        title: `POC ${price.toFixed(SYMBOL_CFG[currentSymbol].dec)}`,
+      });
+    }
+  }
+
+  // --- Switchers ---
+  function updateFilterLabels() {
+    const cfg = SYMBOL_CFG[currentSymbol];
+    document.getElementById('f-mid').textContent = `≥${cfg.mid}`;
+    document.getElementById('f-mid').onclick = function() { setFilter(cfg.mid, this); };
+    document.getElementById('f-big').textContent = `≥${cfg.big}`;
+    document.getElementById('f-big').onclick = function() { setFilter(cfg.big, this); };
+    minTapeSize = 0;
+    document.querySelectorAll('.filter-btn').forEach((b, i) => b.classList.toggle('active', i === 0));
+  }
+
+  function setFilter(val, btn) {
+    minTapeSize = val;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    renderTape();
+  }
+
+  function resetState() {
+    activeCandle = null;
+    priceLevels = {};
+    tapeBuffer = [];
+    sessionCVD = 0;
+    if (pocLine) { candleSeries.removePriceLine(pocLine); pocLine = null; }
+    document.getElementById('tape-list').innerHTML = `<div class="tape-empty">Switching to ${currentSymbol}...</div>`;
+    document.getElementById('live-price').textContent = '--';
+    document.getElementById('cur-buy').textContent = '0';
+    document.getElementById('cur-sell').textContent = '0';
+    document.getElementById('cur-delta').textContent = '0';
+    document.getElementById('poc-live').textContent = '--';
+    document.getElementById('session-cvd').textContent = '0.00';
+    document.getElementById('chart-title').textContent = `${currentSymbol} — ${currentTF}`;
+    document.getElementById('candle-label').textContent = `${currentTF} Candle Pressure`;
+    updateFilterLabels();
+    loadHistory();
+  }
+
+  function switchSymbol(sym, btn) {
+    if (sym === currentSymbol) return;
+    currentSymbol = sym;
+    document.querySelectorAll('#symbol-group .sw-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    resetState();
+    connectWS();
+    loadInitialKlines();
+  }
+
+  function switchTimeframe(tf, btn) {
+    if (tf === currentTF) return;
+    currentTF = tf;
+    document.querySelectorAll('#tf-group .sw-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    activeCandle = null;
+    priceLevels = {};
+    if (pocLine) { candleSeries.removePriceLine(pocLine); pocLine = null; }
+    document.getElementById('chart-title').textContent = `${currentSymbol} — ${currentTF}`;
+    document.getElementById('candle-label').textContent = `${currentTF} Candle Pressure`;
+    loadHistory();
+    loadInitialKlines();
+  }
+
+  async function loadInitialKlines() {
+    const sym = currentSymbol;
+    const tf = currentTF;
+    const urls = [
+      `https://api.binance.com/api/v3/klines?symbol=${sym}&interval=${tf}&limit=120`,
+      `https://fapi.binance.com/fapi/v1/klines?symbol=${sym}&interval=${tf}&limit=120`
+    ];
+    for (const url of urls) {
+      try {
+        const res = await fetch(url);
+        if (!res.ok) continue;
+        const data = await res.json();
+        if (sym !== currentSymbol || tf !== currentTF) return;
+        const formatted = data.map(k => ({
+          time: Math.floor(k[0] / 1000),
+          open: parseFloat(k[1]), high: parseFloat(k[2]),
+          low: parseFloat(k[3]), close: parseFloat(k[4]),
+        }));
+        candleSeries.setData(formatted);
+        chart.timeScale().fitContent();
+        if (formatted.length > 0) {
+          const last = formatted[formatted.length - 1];
+          document.getElementById('live-price').textContent = last.close.toFixed(SYMBOL_CFG[currentSymbol].dec);
+          activeCandle = {
+            time: last.time, open: last.open, high: last.high, low: last.low, close: last.close,
+            buyVol: 0, sellVol: 0
+          };
+        }
+        resizeChart();
+        return;
+      } catch (err) {}
+    }
+  }
+
+  // --- Trade Processing ---
+  function getPOC() {
+    let bestPrice = 0, maxVol = -1;
+    for (const [p, v] of Object.entries(priceLevels)) {
+      if (v > maxVol) { maxVol = v; bestPrice = parseFloat(p); }
+    }
+    return bestPrice;
+  }
+
+  function processTrade(price, qty, isSell, tsMs) {
+    const cfg = SYMBOL_CFG[currentSymbol];
+    const tfSec = TF_SECONDS[currentTF];
+    const candleTime = Math.floor(tsMs / (tfSec * 1000)) * tfSec;
+
+    if (activeCandle && candleTime > activeCandle.time) {
+      activeCandle = null;
+      priceLevels = {};
+      setTimeout(loadHistory, 2000); // Supabase se nayi candle reload karein
+    }
+
+    if (!activeCandle) {
+      activeCandle = { time: candleTime, open: price, high: price, low: price, close: price, buyVol: 0, sellVol: 0 };
+    }
+
+    activeCandle.high = Math.max(activeCandle.high, price);
+    activeCandle.low = Math.min(activeCandle.low, price);
+    activeCandle.close = price;
+
+    if (isSell) { activeCandle.sellVol += qty; sessionCVD -= qty; }
+    else { activeCandle.buyVol += qty; sessionCVD += qty; }
+
+    const bucket = Math.round(price / cfg.bucket) * cfg.bucket;
+    priceLevels[bucket] = (priceLevels[bucket] || 0) + qty;
+
+    tapeBuffer.unshift({ price, qty, isSell, tsMs });
+    if (tapeBuffer.length > TAPE_MAX) tapeBuffer.pop();
+  }
+
+  function renderTape() {
+    const cfg = SYMBOL_CFG[currentSymbol];
+    const tapeEl = document.getElementById('tape-list');
+    const filtered = tapeBuffer.filter(t => t.qty >= minTapeSize).slice(0, 60);
+    if (filtered.length === 0) {
+      tapeEl.innerHTML = `<div class="tape-empty">No trades &ge; ${minTapeSize} yet...</div>`;
+      return;
+    }
+    tapeEl.innerHTML = filtered.map(t => {
+      const timeStr = new Date(t.tsMs).toLocaleTimeString([], { hour12: false });
+      const isWhale = t.qty >= cfg.whale;
+      const cls = `${t.isSell ? 'sell' : 'buy'} ${isWhale ? (t.isSell ? 'whale-sell' : 'whale-buy') : ''}`;
+      const tag = t.isSell ? 'S' : 'B';
+      return `<div class="tape-row ${cls}">
+        <span class="side-tag">${tag}</span>
+        <span>${t.price.toFixed(cfg.dec)}</span>
+        <span>${t.qty.toFixed(3)}</span>
+        <span class="tape-time">${timeStr}</span>
+      </div>`;
+    }).join('');
+  }
+
+  // UI Loop (150ms)
+  setInterval(() => {
+    const cfg = SYMBOL_CFG[currentSymbol];
+    if (activeCandle) {
+      candleSeries.update({
+        time: activeCandle.time,
+        open: activeCandle.open, high: activeCandle.high,
+        low: activeCandle.low, close: activeCandle.close
+      });
+
+      const total = activeCandle.buyVol + activeCandle.sellVol;
+      const delta = activeCandle.buyVol - activeCandle.sellVol;
+      const buyPct = total > 0 ? Math.round((activeCandle.buyVol / total) * 100) : 50;
+      const sellPct = 100 - buyPct;
+      const poc = getPOC();
+
+      document.getElementById('live-price').textContent = activeCandle.close.toFixed(cfg.dec);
+      document.getElementById('cur-buy').textContent = activeCandle.buyVol.toFixed(2);
+      document.getElementById('cur-sell').textContent = activeCandle.sellVol.toFixed(2);
+      const dEl = document.getElementById('cur-delta');
+      dEl.textContent = (delta >= 0 ? '+' : '') + delta.toFixed(2);
+      dEl.className = delta >= 0 ? 'pos' : 'neg';
+
+      document.getElementById('bar-buy').style.width = `${buyPct}%`;
+      document.getElementById('buy-pct').textContent = `BUY ${buyPct}%`;
+      document.getElementById('sell-pct').textContent = `SELL ${sellPct}%`;
+
+      const cvdEl = document.getElementById('session-cvd');
+      cvdEl.textContent = (sessionCVD >= 0 ? '+' : '') + sessionCVD.toFixed(2);
+      cvdEl.className = sessionCVD >= 0 ? 'pos' : 'neg';
+
+      if (poc > 0) {
+        document.getElementById('poc-live').textContent = poc.toFixed(cfg.dec);
+        updatePOCLine(poc);
+      }
+
+      const vCard = document.getElementById('verdict-card');
+      const vTitle = document.getElementById('verdict-title');
+      const vSub = document.getElementById('verdict-sub');
+      const priceUp = activeCandle.close >= activeCandle.open;
+      const abovePOC = poc > 0 && activeCandle.close >= poc;
+
+      if (total < cfg.quiet) {
+        vCard.className = 'verdict-card';
+        vTitle.textContent = 'WAIT — QUIET MARKET';
+        vSub.textContent = 'Bade orders ka intezaar karein';
+      } else if (priceUp && abovePOC && buyPct >= 60) {
+        vCard.className = 'verdict-card buy';
+        vTitle.textContent = '▲ BUY BIAS (MOMENTUM)';
+        vSub.textContent = 'Price POC ke upar + Strong buyers';
+      } else if (!priceUp && !abovePOC && sellPct >= 60) {
+        vCard.className = 'verdict-card sell';
+        vTitle.textContent = '▼ SELL BIAS (MOMENTUM)';
+        vSub.textContent = 'Price POC ke neeche + Strong sellers';
+      } else if (!priceUp && buyPct >= 58) {
+        vCard.className = 'verdict-card trap';
+        vTitle.textContent = '⚠ BUY ABSORPTION';
+        vSub.textContent = 'Neeche support par whales buy kar rahe hain';
+      } else if (priceUp && sellPct >= 58) {
+        vCard.className = 'verdict-card trap';
+        vTitle.textContent = '⚠ SELL ABSORPTION';
+        vSub.textContent = 'Upar resistance par sellers active hain';
+      } else {
+        vCard.className = 'verdict-card';
+        vTitle.textContent = '— NEUTRAL / CHOP';
+        vSub.textContent = 'Clear direction nahi hai, wait karein';
+      }
+    }
+
+    if (tapeBuffer.length > 0) renderTape();
+  }, 150);
+
+  // WebSocket Connection (Spot first so it works smoothly without VPN)
+  function connectWS() {
+    if (ws) { ws.onclose = null; ws.close(); ws = null; }
+    const sym = currentSymbol.toLowerCase();
+    const endpoints = [
+      `wss://stream.binance.com:9443/ws/${sym}@aggTrade`,
+      `wss://fstream.binance.com/ws/${sym}@aggTrade`
+    ];
+    const url = endpoints[wsIndex % endpoints.length];
+    const statusEl = document.getElementById('status');
+    let gotData = false;
+
+    statusEl.textContent = 'Connecting...';
+    statusEl.className = 'badge warn';
+
+    const socket = new WebSocket(url);
+    ws = socket;
+
+    socket.onopen = () => {
+      if (socket !== ws) return;
+      statusEl.textContent = `LIVE · ${currentSymbol}`;
+      statusEl.className = 'badge live';
+      setTimeout(() => {
+        if (!gotData && socket === ws && socket.readyState === WebSocket.OPEN) socket.close();
+      }, 6000);
+    };
+
+    socket.onmessage = (e) => {
+      if (socket !== ws) return;
+      try {
+        const msg = JSON.parse(e.data);
+        const d = msg.data ? msg.data : msg;
+        if (d && d.p && d.q) {
+          gotData = true;
+          processTrade(parseFloat(d.p), parseFloat(d.q), !!d.m, d.T || Date.now());
+        }
+      } catch (err) {}
+    };
+
+    socket.onclose = () => {
+      if (socket !== ws) return;
+      if (!gotData) wsIndex++;
+      statusEl.textContent = 'Reconnecting...';
+      statusEl.className = 'badge warn';
+      setTimeout(connectWS, 2000);
+    };
+  }
+
+  // Har 15 second mein Supabase se naya data refresh karein
+  setInterval(loadHistory, 15000);
+
+  (async () => {
+    updateFilterLabels();
+    connectWS();
+    loadInitialKlines();
+    loadHistory();
+  })();
+</script>
+</body>
+</html>

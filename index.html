@@ -26,7 +26,7 @@
       display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap;
       padding: 8px 14px; background: var(--panel); border-bottom: 1px solid var(--border); gap: 10px;
     }
-    .left-controls { display: flex; align-items: center; gap: 12px; }
+    .left-controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .btn-group { display: flex; background: #0a0e15; border: 1px solid var(--border); border-radius: 6px; padding: 2px; gap: 2px; }
     .sw-btn {
       background: transparent; color: var(--muted); border: none; padding: 4px 10px;
@@ -39,6 +39,13 @@
     .badge { font-size: 10px; padding: 3px 8px; border-radius: 4px; background: #18202c; color: var(--muted); font-weight: 700; }
     .badge.live { color: var(--buy); border: 1px solid rgba(0,210,133,0.4); }
     .badge.warn { color: var(--accent); border: 1px solid rgba(245,166,35,0.4); }
+
+    .ex-badges { display: flex; gap: 4px; align-items: center; }
+    .ex-pill {
+      font-size: 9px; font-weight: 800; padding: 2px 6px; border-radius: 3px;
+      background: #141a24; color: #526074; border: 1px solid #1e2636;
+    }
+    .ex-pill.on { color: var(--buy); border-color: rgba(0,210,133,0.45); background: rgba(0,210,133,0.08); }
 
     .stats { display: flex; gap: 16px; font-size: 12px; align-items: center; font-variant-numeric: tabular-nums; }
     .stat span { color: var(--muted); font-size: 10px; margin-right: 4px; text-transform: uppercase; }
@@ -75,7 +82,7 @@
 
     /* Main Grid */
     .layout {
-      flex: 1; display: grid; grid-template-columns: 1fr 315px; grid-template-rows: 1fr 195px;
+      flex: 1; display: grid; grid-template-columns: 1fr 330px; grid-template-rows: 1fr 195px;
       gap: 1px; background: var(--border); overflow: hidden;
     }
     .card { background: var(--panel); display: flex; flex-direction: column; overflow: hidden; }
@@ -99,13 +106,17 @@
 
     .tape-list { flex: 1; overflow-y: auto; padding: 2px 0; font-size: 12px; }
     .tape-row {
-      display: grid; grid-template-columns: 22px 1fr 1fr 68px; padding: 3px 10px;
-      align-items: center; font-variant-numeric: tabular-nums; border-left: 2px solid transparent;
+      display: grid; grid-template-columns: 30px 18px 1fr 1fr 62px; padding: 3px 10px;
+      align-items: center; font-variant-numeric: tabular-nums; border-left: 2px solid transparent; gap: 4px;
     }
     .tape-row.buy { color: var(--buy); }
     .tape-row.sell { color: var(--sell); }
     .tape-row.whale-buy { background: rgba(0, 210, 133, 0.14); border-left-color: var(--buy); font-weight: 700; }
     .tape-row.whale-sell { background: rgba(255, 71, 87, 0.14); border-left-color: var(--sell); font-weight: 700; }
+    .ex-tag {
+      font-size: 9px; font-weight: 800; padding: 1px 4px; border-radius: 3px;
+      background: #1a2232; color: #9fb0c7; text-align: center;
+    }
     .side-tag { font-size: 10px; font-weight: 800; opacity: 0.9; }
     .tape-time { color: var(--muted); text-align: right; font-size: 10px; }
     .tape-empty { padding: 18px 12px; color: var(--muted); font-size: 12px; text-align: center; }
@@ -141,6 +152,13 @@
       <button class="sw-btn tf" onclick="switchTimeframe('1h', this)">1h</button>
     </div>
 
+    <div class="ex-badges">
+      <span id="ex-BN" class="ex-pill" title="Binance">BN</span>
+      <span id="ex-BB" class="ex-pill" title="Bybit">BB</span>
+      <span id="ex-OK" class="ex-pill" title="OKX">OK</span>
+      <span id="ex-CB" class="ex-pill" title="Coinbase">CB</span>
+    </div>
+
     <span id="status" class="badge">Connecting...</span>
   </div>
 
@@ -163,7 +181,7 @@
   <div class="bar-wrap">
     <div class="bar-labels">
       <span id="buy-pct" class="pos">BUY 50%</span>
-      <span id="candle-label" style="color:var(--muted)">1m Candle Pressure</span>
+      <span id="candle-label" style="color:var(--muted)">1m Aggregated Pressure</span>
       <span id="sell-pct" class="neg">SELL 50%</span>
     </div>
     <div class="bar-bg">
@@ -186,7 +204,7 @@
 <div class="layout">
   <div id="chart-box" class="card">
     <div class="card-header">
-      <span id="chart-title">BTCUSDT — 1m</span>
+      <span id="chart-title">BTCUSDT — 1m (All Exchanges)</span>
       <span style="color:var(--accent)">--- Yellow Line = Live POC</span>
     </div>
     <div id="chart"></div>
@@ -194,7 +212,7 @@
 
   <div id="tape-box" class="card">
     <div class="card-header">
-      <span>Live Tape</span>
+      <span>Live Tape (4 Exch)</span>
       <div class="filter-btns">
         <button class="filter-btn active" onclick="setFilter(0, this)">All</button>
         <button class="filter-btn" id="f-mid" onclick="setFilter(0.1, this)">&ge;0.1</button>
@@ -202,10 +220,10 @@
       </div>
     </div>
     <div class="tape-row" style="color:var(--muted); border-bottom:1px solid var(--border); padding:4px 10px; font-size:10px; font-weight:700;">
-      <span>S/B</span><span>PRICE</span><span>SIZE</span><span style="text-align:right">TIME</span>
+      <span>EX</span><span>S/B</span><span>PRICE</span><span>SIZE</span><span style="text-align:right">TIME</span>
     </div>
     <div id="tape-list" class="tape-list">
-      <div class="tape-empty">Waiting for live trades...</div>
+      <div class="tape-empty">Connecting to BN, BB, OK, CB...</div>
     </div>
   </div>
 
@@ -241,10 +259,10 @@
 
   // --- Config per Symbol ---
   const SYMBOL_CFG = {
-    BTCUSDT:  { dec: 1, bucket: 1,    whale: 0.1,  mid: 0.1,  big: 0.5,  quiet: 0.8 },
-    ETHUSDT:  { dec: 2, bucket: 0.5,  whale: 1.5,  mid: 1.0,  big: 5.0,  quiet: 8.0 },
-    SOLUSDT:  { dec: 2, bucket: 0.05, whale: 15,   mid: 10,   big: 50,   quiet: 50  },
-    XAUTUSDT: { dec: 1, bucket: 0.5,  whale: 0.2,  mid: 0.2,  big: 1.0,  quiet: 0.5 }
+    BTCUSDT:  { dec: 1, bucket: 1,    whale: 0.1,  mid: 0.1,  big: 0.5,  quiet: 0.8, bybit: 'BTCUSDT',  okx: 'BTC-USDT',  cb: 'BTC-USD' },
+    ETHUSDT:  { dec: 2, bucket: 0.5,  whale: 1.5,  mid: 1.0,  big: 5.0,  quiet: 8.0, bybit: 'ETHUSDT',  okx: 'ETH-USDT',  cb: 'ETH-USD' },
+    SOLUSDT:  { dec: 2, bucket: 0.05, whale: 15,   mid: 10,   big: 50,   quiet: 50,  bybit: 'SOLUSDT',  okx: 'SOL-USDT',  cb: 'SOL-USD' },
+    XAUTUSDT: { dec: 1, bucket: 0.5,  whale: 0.2,  mid: 0.2,  big: 1.0,  quiet: 0.5, bybit: 'XAUTUSDT', okx: 'XAUT-USDT', cb: null }
   };
 
   const TF_SECONDS = { '1m': 60, '5m': 300, '15m': 900, '1h': 3600 };
@@ -256,10 +274,27 @@
   let activeCandle = null;
   let priceLevels = {};
   let tapeBuffer = [];
-  let ws = null;
-  let wsIndex = 0;
+  let sockets = [];
+  let exLive = { BN: false, BB: false, OK: false, CB: false };
   let pocLine = null;
+  let connToken = 0;
   const TAPE_MAX = 150;
+
+  function updateExBadges() {
+    ['BN', 'BB', 'OK', 'CB'].forEach(ex => {
+      const el = document.getElementById('ex-' + ex);
+      if (el) el.classList.toggle('on', !!exLive[ex]);
+    });
+    const activeCount = Object.values(exLive).filter(Boolean).length;
+    const statusEl = document.getElementById('status');
+    if (activeCount > 0) {
+      statusEl.textContent = `LIVE · ${activeCount}/4 EX`;
+      statusEl.className = 'badge live';
+    } else {
+      statusEl.textContent = 'Connecting...';
+      statusEl.className = 'badge warn';
+    }
+  }
 
   function getVerdict(open, close, delta, totalVol, quietLimit) {
     if (totalVol < quietLimit) return { label: 'Quiet', cls: '' };
@@ -425,6 +460,8 @@
     priceLevels = {};
     tapeBuffer = [];
     sessionCVD = 0;
+    exLive = { BN: false, BB: false, OK: false, CB: false };
+    updateExBadges();
     if (pocLine) { candleSeries.removePriceLine(pocLine); pocLine = null; }
     document.getElementById('tape-list').innerHTML = `<div class="tape-empty">Switching to ${currentSymbol}...</div>`;
     document.getElementById('live-price').textContent = '--';
@@ -433,8 +470,8 @@
     document.getElementById('cur-delta').textContent = '0';
     document.getElementById('poc-live').textContent = '--';
     document.getElementById('session-cvd').textContent = '0.00';
-    document.getElementById('chart-title').textContent = `${currentSymbol} — ${currentTF}`;
-    document.getElementById('candle-label').textContent = `${currentTF} Candle Pressure`;
+    document.getElementById('chart-title').textContent = `${currentSymbol} — ${currentTF} (All Exchanges)`;
+    document.getElementById('candle-label').textContent = `${currentTF} Aggregated Pressure`;
     updateFilterLabels();
     loadHistory();
   }
@@ -445,7 +482,7 @@
     document.querySelectorAll('#symbol-group .sw-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     resetState();
-    connectWS();
+    connectAllExchanges();
     loadInitialKlines();
   }
 
@@ -457,8 +494,8 @@
     activeCandle = null;
     priceLevels = {};
     if (pocLine) { candleSeries.removePriceLine(pocLine); pocLine = null; }
-    document.getElementById('chart-title').textContent = `${currentSymbol} — ${currentTF}`;
-    document.getElementById('candle-label').textContent = `${currentTF} Candle Pressure`;
+    document.getElementById('chart-title').textContent = `${currentSymbol} — ${currentTF} (All Exchanges)`;
+    document.getElementById('candle-label').textContent = `${currentTF} Aggregated Pressure`;
     loadHistory();
     loadInitialKlines();
   }
@@ -497,7 +534,7 @@
     }
   }
 
-  // --- Trade Processing ---
+  // --- Trade Processing (All 4 Exchanges) ---
   function getPOC() {
     let bestPrice = 0, maxVol = -1;
     for (const [p, v] of Object.entries(priceLevels)) {
@@ -506,7 +543,8 @@
     return bestPrice;
   }
 
-  function processTrade(price, qty, isSell, tsMs) {
+  function processTrade(ex, price, qty, isSell, tsMs) {
+    if (!price || !qty || qty <= 0) return;
     const cfg = SYMBOL_CFG[currentSymbol];
     const tfSec = TF_SECONDS[currentTF];
     const candleTime = Math.floor(tsMs / (tfSec * 1000)) * tfSec;
@@ -521,17 +559,21 @@
       activeCandle = { time: candleTime, open: price, high: price, low: price, close: price, buyVol: 0, sellVol: 0 };
     }
 
-    activeCandle.high = Math.max(activeCandle.high, price);
-    activeCandle.low = Math.min(activeCandle.low, price);
-    activeCandle.close = price;
+    // Candle price update sirf Binance (ya primary) se karein taaki alag exchange ke $5-$10 spread se chart kharab na ho
+    if (ex === 'BN' || !exLive.BN) {
+      activeCandle.high = Math.max(activeCandle.high, price);
+      activeCandle.low = Math.min(activeCandle.low, price);
+      activeCandle.close = price;
+    }
 
+    // Buy/Sell volume, CVD aur POC chaaron exchanges ka jodein
     if (isSell) { activeCandle.sellVol += qty; sessionCVD -= qty; }
     else { activeCandle.buyVol += qty; sessionCVD += qty; }
 
     const bucket = Math.round(price / cfg.bucket) * cfg.bucket;
     priceLevels[bucket] = (priceLevels[bucket] || 0) + qty;
 
-    tapeBuffer.unshift({ price, qty, isSell, tsMs });
+    tapeBuffer.unshift({ ex, price, qty, isSell, tsMs });
     if (tapeBuffer.length > TAPE_MAX) tapeBuffer.pop();
   }
 
@@ -549,6 +591,7 @@
       const cls = `${t.isSell ? 'sell' : 'buy'} ${isWhale ? (t.isSell ? 'whale-sell' : 'whale-buy') : ''}`;
       const tag = t.isSell ? 'S' : 'B';
       return `<div class="tape-row ${cls}">
+        <span class="ex-tag">${t.ex}</span>
         <span class="side-tag">${tag}</span>
         <span>${t.price.toFixed(cfg.dec)}</span>
         <span>${t.qty.toFixed(3)}</span>
@@ -629,52 +672,106 @@
     if (tapeBuffer.length > 0) renderTape();
   }, 150);
 
-  // WebSocket Connection
-  function connectWS() {
-    if (ws) { ws.onclose = null; ws.close(); ws = null; }
-    const sym = currentSymbol.toLowerCase();
-    const endpoints = [
-      `wss://stream.binance.com:9443/ws/${sym}@aggTrade`,
-      `wss://fstream.binance.com/ws/${sym}@aggTrade`
-    ];
-    const url = endpoints[wsIndex % endpoints.length];
-    const statusEl = document.getElementById('status');
-    let gotData = false;
+  // --- Multi-Exchange WebSocket Connections (BN, BB, OK, CB) ---
+  function closeAllSockets() {
+    sockets.forEach(s => {
+      try { s.onclose = null; s.onerror = null; s.close(); } catch (e) {}
+    });
+    sockets = [];
+    exLive = { BN: false, BB: false, OK: false, CB: false };
+    updateExBadges();
+  }
 
-    statusEl.textContent = 'Connecting...';
-    statusEl.className = 'badge warn';
+  function connectAllExchanges() {
+    connToken++;
+    const myToken = connToken;
+    closeAllSockets();
 
-    const socket = new WebSocket(url);
-    ws = socket;
+    const cfg = SYMBOL_CFG[currentSymbol];
+    const symLower = currentSymbol.toLowerCase();
 
-    socket.onopen = () => {
-      if (socket !== ws) return;
-      statusEl.textContent = `LIVE · ${currentSymbol}`;
-      statusEl.className = 'badge live';
-      setTimeout(() => {
-        if (!gotData && socket === ws && socket.readyState === WebSocket.OPEN) socket.close();
-      }, 6000);
-    };
+    // 1. Binance (BN)
+    try {
+      const bn = new WebSocket(`wss://stream.binance.com:9443/ws/${symLower}@aggTrade`);
+      sockets.push(bn);
+      bn.onopen = () => { if (myToken === connToken) { exLive.BN = true; updateExBadges(); } };
+      bn.onmessage = (e) => {
+        if (myToken !== connToken) return;
+        const d = JSON.parse(e.data);
+        if (d && d.p && d.q) processTrade('BN', parseFloat(d.p), parseFloat(d.q), !!d.m, d.T || Date.now());
+      };
+      bn.onclose = () => { if (myToken === connToken) { exLive.BN = false; updateExBadges(); } };
+    } catch (e) {}
 
-    socket.onmessage = (e) => {
-      if (socket !== ws) return;
+    // 2. Bybit (BB)
+    if (cfg.bybit) {
       try {
-        const msg = JSON.parse(e.data);
-        const d = msg.data ? msg.data : msg;
-        if (d && d.p && d.q) {
-          gotData = true;
-          processTrade(parseFloat(d.p), parseFloat(d.q), !!d.m, d.T || Date.now());
-        }
-      } catch (err) {}
-    };
+        const bb = new WebSocket('wss://stream.bybit.com/v5/public/spot');
+        sockets.push(bb);
+        bb.onopen = () => {
+          if (myToken !== connToken) return;
+          bb.send(JSON.stringify({ op: 'subscribe', args: [`publicTrade.${cfg.bybit}`] }));
+          exLive.BB = true;
+          updateExBadges();
+        };
+        bb.onmessage = (e) => {
+          if (myToken !== connToken) return;
+          const msg = JSON.parse(e.data);
+          if (msg.data && Array.isArray(msg.data)) {
+            msg.data.forEach(d => {
+              processTrade('BB', parseFloat(d.p), parseFloat(d.v), d.S === 'Sell', Number(d.T) || Date.now());
+            });
+          }
+        };
+        bb.onclose = () => { if (myToken === connToken) { exLive.BB = false; updateExBadges(); } };
+      } catch (e) {}
+    }
 
-    socket.onclose = () => {
-      if (socket !== ws) return;
-      if (!gotData) wsIndex++;
-      statusEl.textContent = 'Reconnecting...';
-      statusEl.className = 'badge warn';
-      setTimeout(connectWS, 2000);
-    };
+    // 3. OKX (OK)
+    if (cfg.okx) {
+      try {
+        const ok = new WebSocket('wss://ws.okx.com:8443/ws/v5/public');
+        sockets.push(ok);
+        ok.onopen = () => {
+          if (myToken !== connToken) return;
+          ok.send(JSON.stringify({ op: 'subscribe', args: [{ channel: 'trades', instId: cfg.okx }] }));
+          exLive.OK = true;
+          updateExBadges();
+        };
+        ok.onmessage = (e) => {
+          if (myToken !== connToken) return;
+          const msg = JSON.parse(e.data);
+          if (msg.data && Array.isArray(msg.data)) {
+            msg.data.forEach(d => {
+              processTrade('OK', parseFloat(d.px), parseFloat(d.sz), d.side === 'sell', Number(d.ts) || Date.now());
+            });
+          }
+        };
+        ok.onclose = () => { if (myToken === connToken) { exLive.OK = false; updateExBadges(); } };
+      } catch (e) {}
+    }
+
+    // 4. Coinbase (CB) - BTC, ETH, SOL ke liye
+    if (cfg.cb) {
+      try {
+        const cb = new WebSocket('wss://ws-feed.exchange.coinbase.com');
+        sockets.push(cb);
+        cb.onopen = () => {
+          if (myToken !== connToken) return;
+          cb.send(JSON.stringify({ type: 'subscribe', product_ids: [cfg.cb], channels: ['matches'] }));
+          exLive.CB = true;
+          updateExBadges();
+        };
+        cb.onmessage = (e) => {
+          if (myToken !== connToken) return;
+          const d = JSON.parse(e.data);
+          if (d.type === 'match' && d.price && d.size) {
+            processTrade('CB', parseFloat(d.price), parseFloat(d.size), d.side === 'sell', new Date(d.time).getTime() || Date.now());
+          }
+        };
+        cb.onclose = () => { if (myToken === connToken) { exLive.CB = false; updateExBadges(); } };
+      } catch (e) {}
+    }
   }
 
   // Har 15 second mein Supabase se naya data refresh karein
@@ -682,7 +779,7 @@
 
   (async () => {
     updateFilterLabels();
-    connectWS();
+    connectAllExchanges();
     loadInitialKlines();
     loadHistory();
   })();

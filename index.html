@@ -272,18 +272,20 @@
     return { label: 'Balanced', cls: '' };
   }
 
-  // --- Load Recorded Candles from Supabase ---
+  // --- Load Recorded Candles from Supabase (1m data ko 5m/15m/1h mein group karta hai) ---
   async function loadHistory() {
     const cfg = SYMBOL_CFG[currentSymbol];
     document.getElementById('history-title').textContent = `Supabase Candles — ${currentSymbol} (${currentTF})`;
     try {
+      const fetchLimit = currentTF === '1m' ? 100 : (currentTF === '5m' ? 500 : (currentTF === '15m' ? 900 : 1200));
+
       const { data, error } = await supabaseClient
         .from('candles')
         .select('*')
         .eq('symbol', currentSymbol)
-        .eq('tf', currentTF)
+        .eq('tf', '1m')
         .order('time', { ascending: false })
-        .limit(100);
+        .limit(fetchLimit);
 
       if (error) {
         document.getElementById('db-count').textContent = 'DB Error';
@@ -291,8 +293,50 @@
         return;
       }
 
-      const rows = data || [];
-      document.getElementById('db-count').textContent = `${rows.length} saved in Supabase`;
+      const rawRows = (data || []).reverse();
+      let rows = [];
+
+      if (currentTF === '1m') {
+        rows = rawRows.reverse();
+      } else {
+        const tfSec = TF_SECONDS[currentTF];
+        const groups = {};
+
+        rawRows.forEach(r => {
+          const secTime = r.time > 1e12 ? Math.floor(r.time / 1000) : Number(r.time);
+          const bucketTime = Math.floor(secTime / tfSec) * tfSec;
+
+          if (!groups[bucketTime]) {
+            groups[bucketTime] = {
+              time: bucketTime,
+              open: Number(r.open || 0),
+              close: Number(r.close || 0),
+              total_vol: 0,
+              buy_vol: 0,
+              sell_vol: 0,
+              delta: 0,
+              poc: Number(r.poc || 0),
+              max_vol: -1
+            };
+          }
+
+          const g = groups[bucketTime];
+          const tv = Number(r.total_vol || 0);
+          g.close = Number(r.close || 0);
+          g.total_vol += tv;
+          g.buy_vol += Number(r.buy_vol || 0);
+          g.sell_vol += Number(r.sell_vol || 0);
+          g.delta += Number(r.delta || 0);
+          if (tv > g.max_vol) {
+            g.max_vol = tv;
+            g.poc = Number(r.poc || 0);
+          }
+        });
+
+        rows = Object.values(groups).sort((a, b) => b.time - a.time).slice(0, 100);
+      }
+
+      document.getElementById('db-count').textContent = `${rows.length} ${currentTF} candles (from 1m DB)`;
       document.getElementById('history-body').innerHTML = rows.map(r => {
         const msTime = r.time > 1e12 ? r.time : r.time * 1000;
         const d = new Date(msTime).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', hour12: false });
@@ -470,7 +514,7 @@
     if (activeCandle && candleTime > activeCandle.time) {
       activeCandle = null;
       priceLevels = {};
-      setTimeout(loadHistory, 2000); // Supabase se nayi candle reload karein
+      setTimeout(loadHistory, 2000);
     }
 
     if (!activeCandle) {
@@ -585,7 +629,7 @@
     if (tapeBuffer.length > 0) renderTape();
   }, 150);
 
-  // WebSocket Connection (Spot first so it works smoothly without VPN)
+  // WebSocket Connection
   function connectWS() {
     if (ws) { ws.onclose = null; ws.close(); ws = null; }
     const sym = currentSymbol.toLowerCase();
